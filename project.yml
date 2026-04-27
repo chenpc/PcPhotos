@@ -1,0 +1,73 @@
+name: PcPhotos
+options:
+  bundleIdPrefix: com.pcphotos
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+targets:
+  PcPhotos:
+    type: application
+    platform: macOS
+    sources:
+      - path: PcPhotos
+        excludes:
+          - "Info.plist"
+          - "PcPhotos.entitlements"
+    postBuildScripts:
+      - name: "Bundle libgyrocore_c"
+        script: |
+          set -e
+          LIB_DIR="${BUILT_PRODUCTS_DIR}/${CONTENTS_FOLDER_PATH}/Resources/lib"
+          DEST="$LIB_DIR/libgyrocore_c.dylib"
+          mkdir -p "$LIB_DIR"
+          # Search for a pre-built dylib (Spectrum's gyro-wrapper or ~/gyroflow)
+          CANDIDATES=(
+              "$HOME/my_photo/MyPhoto/gyro-wrapper/target/release/libgyrocore_c.dylib"
+              "$HOME/gyroflow/target/release/libgyrocore_c.dylib"
+          )
+          SRC=""
+          for c in "${CANDIDATES[@]}"; do
+              if [ -f "$c" ]; then SRC="$c"; break; fi
+          done
+          if [ -z "$SRC" ]; then
+              echo "warning: libgyrocore_c.dylib not found; gyro stabilization will be unavailable"
+              exit 0
+          fi
+          if [ ! -f "$DEST" ] || [ "$SRC" -nt "$DEST" ]; then
+              cp "$SRC" "$DEST"
+              codesign --force --sign - --timestamp=none "$DEST" 2>/dev/null || true
+              echo "note: bundled libgyrocore_c from $SRC"
+          fi
+          # Optional: symlink Gyroflow.app's camera_presets if installed
+          PRESET_SRC="/Applications/Gyroflow.app/Contents/Resources/camera_presets"
+          PRESET_DST="${BUILT_PRODUCTS_DIR}/${CONTENTS_FOLDER_PATH}/Resources/camera_presets"
+          if [ -d "$PRESET_SRC" ] && [ ! -e "$PRESET_DST" ]; then
+              ln -sf "$PRESET_SRC" "$PRESET_DST" || true
+          fi
+        runOnlyWhenInstalling: false
+        outputFiles:
+          - "$(BUILT_PRODUCTS_DIR)/$(CONTENTS_FOLDER_PATH)/Resources/lib/libgyrocore_c.dylib"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pcphotos.PcPhotos
+        PRODUCT_NAME: PcPhotos
+        INFOPLIST_FILE: PcPhotos/Info.plist
+        CODE_SIGN_ENTITLEMENTS: PcPhotos/PcPhotos.entitlements
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: A7Y77G76341
+        CODE_SIGN_IDENTITY: 5B70E770673AD66824CA74573B69C082FC4F4C0D
+        "CODE_SIGN_IDENTITY[sdk=macosx*]": 5B70E770673AD66824CA74573B69C082FC4F4C0D
+        PROVISIONING_PROFILE_SPECIFIER: ""
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: NO
+        COMBINE_HIDPI_IMAGES: YES
+        ENABLE_PREVIEWS: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
